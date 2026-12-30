@@ -1,0 +1,22 @@
+// Turns heading text into anchor ids that are unique within one document.
+(() => {
+  const MDV = (globalThis.MDV = globalThis.MDV || {});
+
+  MDV.createSlugger = () => {
+    const used = new Set();
+    return (text) => {
+      const base =
+        text
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}\s-]/gu, '')
+          .trim()
+          .replace(/\s+/g, '-')
+          .replace(/-+/g, '-')
+          .replace(/^-|-$/g, '') || 'section';
+      let id = base;
+      for (let n = 1; used.has(id); n++) id = `${base}-${n}`;
+      used.add(id);
+      return id;
+    };
+  };
+})();
