@@ -1,1 +1,450 @@
+/* Markdown Viewer. Everything is scoped to html.mdv, the class the viewer sets
+   once it has taken over a document. System fonts only: pages such as GitLab's
+   raw view forbid foreign fonts, and nothing is loaded from the network. */
+
+html.mdv {
+  --paper: #ffffff;
+  --wash: #f2f5f9;
+  --ink: #16202e;
+  --muted: #5a6779;
+  --rule: #d9e0e8;
+  --accent: #2348c9;
+  --marker: #ffe566;
+
+  --tok-keyword: #2348c9;
+  --tok-string: #0b6e4f;
+  --tok-number: #a8480b;
+  --tok-comment: #74808f;
+  --tok-title: #7b2ca8;
+  --tok-attr: #8a5a00;
+  --tok-type: #0e6b8c;
+  --tok-add: #dcf5e4;
+  --tok-del: #fde2e0;
+
+  --bar: 48px;
+  --toc: 264px;
+  --sans: system-ui, -apple-system, "Segoe UI", "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", "Fira Code", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+
+  color-scheme: light;
+  background: var(--paper);
+  scroll-padding-top: calc(var(--bar) + 20px);
+}
+
+html.mdv[data-mdv-theme="dark"] {
+  --paper: #101823;
+  --wash: #18232f;
+  --ink: #dde4ee;
+  --muted: #8d9aad;
+  --rule: #273547;
+  --accent: #93b4ff;
+  --marker: rgb(255 214 61 / 0.3);
+
+  --tok-keyword: #93b4ff;
+  --tok-string: #7fd6a8;
+  --tok-number: #f2a36b;
+  --tok-comment: #74839a;
+  --tok-title: #d2a8ff;
+  --tok-attr: #e6c97a;
+  --tok-type: #7ccbe6;
+  --tok-add: #173a2a;
+  --tok-del: #4a2224;
+
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html.mdv { scroll-behavior: smooth; }
+}
+
 html.mdv [hidden] { display: none !important; }
+
+html.mdv body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 16.5px/1.65 var(--sans);
+  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+}
+
+html.mdv :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* ------------------------------------------------------------------ bar */
+
+.mdv-bar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 20;
+  height: var(--bar);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+
+.mdv-bar button {
+  flex: none;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: 500 0.84rem/1.2 var(--sans);
+  cursor: pointer;
+}
+
+.mdv-bar button:hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.mdv-title {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ toc */
+
+#mdv-toc {
+  position: fixed;
+  inset: var(--bar) auto 0 0;
+  z-index: 10;
+  width: var(--toc);
+  box-sizing: border-box;
+  padding: 22px 14px 40px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--paper);
+  border-right: 1px solid var(--rule);
+}
+
+#mdv-toc a {
+  display: block;
+  padding: 4px 6px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.4;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+#mdv-toc a:hover { color: var(--ink); }
+#mdv-toc a.mdv-toc-h1 { color: var(--ink); font-weight: 650; }
+#mdv-toc a.mdv-toc-h2 { padding-left: 6px; }
+#mdv-toc a.mdv-toc-h3 { padding-left: 20px; }
+#mdv-toc a.mdv-toc-h4 { padding-left: 34px; }
+
+/* The current section is struck through with a highlighter, the way one marks
+   a passage on paper. The same stroke lands on a heading that was jumped to. */
+#mdv-toc a.mdv-active { color: var(--ink); }
+
+#mdv-toc a.mdv-active span,
+#mdv-content :is(h1, h2, h3, h4, h5, h6):target,
+#mdv-content mark {
+  background: linear-gradient(var(--marker), var(--marker)) no-repeat 0 78% / 100% 58%;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+#mdv-content mark { color: inherit; }
+
+#mdv-content :is(h1, h2, h3, h4, h5, h6):target { width: fit-content; }
+
+@media (prefers-reduced-motion: no-preference) {
+  #mdv-content :is(h1, h2, h3, h4, h5, h6):target { animation: mdv-stroke 0.45s ease-out; }
+}
+
+@keyframes mdv-stroke {
+  from { background-size: 0% 58%; }
+}
+
+html.mdv-toc-hidden #mdv-toc,
+html.mdv-no-toc #mdv-toc,
+html.mdv-raw-mode #mdv-toc { display: none; }
+
+/* ----------------------------------------------------------------- main */
+
+.mdv-main {
+  margin-left: var(--toc);
+  padding: calc(var(--bar) + 44px) 40px 120px;
+}
+
+html.mdv-toc-hidden .mdv-main,
+html.mdv-no-toc .mdv-main,
+html.mdv-raw-mode .mdv-main { margin-left: 0; }
+
+#mdv-content {
+  max-width: 46rem;
+  margin: 0 auto;
+  overflow-wrap: break-word;
+}
+
+#mdv-raw {
+  max-width: 62rem;
+  margin: 0 auto;
+  font: 0.84rem/1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
+/* -------------------------------------------------------------- content */
+
+#mdv-content > :first-child { margin-top: 0; }
+#mdv-content > :last-child { margin-bottom: 0; }
+
+#mdv-content :is(h1, h2, h3, h4, h5, h6) {
+  margin: 2.2em 0 0.6em;
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+
+#mdv-content h1 { margin-top: 1.6em; font-size: 2.15rem; font-weight: 760; letter-spacing: -0.024em; }
+#mdv-content h2 { font-size: 1.5rem; letter-spacing: -0.018em; }
+#mdv-content h3 { font-size: 1.2rem; }
+#mdv-content h4 { font-size: 1.03rem; }
+#mdv-content h5 { font-size: 0.94rem; }
+#mdv-content h6 { font-size: 0.94rem; color: var(--muted); }
+
+#mdv-content :is(p, ul, ol, dl, blockquote, table, figure, details, .mdv-code, .mdv-mermaid) {
+  margin: 0 0 1.15em;
+}
+
+#mdv-content :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol) { margin-top: 0; }
+
+#mdv-content a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+#mdv-content a:hover { text-decoration-thickness: 2px; }
+
+#mdv-content :is(ul, ol) { padding-left: 1.5em; }
+#mdv-content li { margin: 0.25em 0; }
+#mdv-content li > :is(ul, ol) { margin: 0.25em 0 0; }
+#mdv-content li > p { margin-bottom: 0.5em; }
+
+#mdv-content li:has(> input[type="checkbox"]),
+#mdv-content li:has(> p:first-child > input[type="checkbox"]) {
+  list-style: none;
+  margin-left: -1.4em;
+}
+
+#mdv-content input[type="checkbox"] {
+  width: 1em;
+  height: 1em;
+  margin: 0 0.45em 0 0;
+  vertical-align: -0.12em;
+  accent-color: var(--accent);
+}
+
+#mdv-content blockquote {
+  margin-left: 0;
+  margin-right: 0;
+  padding: 0.1em 0 0.1em 1.1em;
+  border-left: 3px solid var(--rule);
+  color: var(--muted);
+}
+
+#mdv-content blockquote > :last-child { margin-bottom: 0; }
+
+#mdv-content hr {
+  height: 1px;
+  margin: 2.4em 0;
+  border: 0;
+  background: var(--rule);
+}
+
+#mdv-content img,
+#mdv-content video { max-width: 100%; height: auto; }
+
+#mdv-content kbd {
+  padding: 0.1em 0.4em;
+  border: 1px solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  font: 0.82em var(--mono);
+}
+
+#mdv-content summary { cursor: pointer; font-weight: 600; }
+
+/* Tables: horizontal rules only, and they scroll sideways on their own
+   instead of widening the page. */
+#mdv-content table:not(.mdv-meta) {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.94em;
+  font-variant-numeric: tabular-nums;
+}
+
+#mdv-content table:not(.mdv-meta) :is(th, td) {
+  padding: 0.5em 1.1em 0.5em 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+#mdv-content table:not(.mdv-meta) :is(th, td):last-child { padding-right: 0; }
+
+#mdv-content table:not(.mdv-meta) th {
+  border-bottom: 1.5px solid var(--ink);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* Frontmatter: the file's own metadata, set apart and quieter than the text. */
+#mdv-content table.mdv-meta {
+  width: 100%;
+  margin-bottom: 2.4em;
+  border-collapse: collapse;
+  border-block: 1px solid var(--rule);
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+#mdv-content table.mdv-meta :is(th, td) {
+  padding: 0.45em 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+#mdv-content table.mdv-meta tr + tr :is(th, td) { border-top: 1px solid var(--rule); }
+
+#mdv-content table.mdv-meta th {
+  width: 1%;
+  padding-right: 1.6em;
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+#mdv-content table.mdv-meta td { white-space: pre-wrap; }
+
+/* Footnotes */
+#mdv-content .footnotes {
+  margin-top: 3.2em;
+  padding-top: 1.1em;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+#mdv-content .footnotes h2 {
+  margin: 0 0 0.5em;
+  font-size: 0.9rem;
+  letter-spacing: 0;
+}
+
+#mdv-content sup { line-height: 0; }
+#mdv-content sup a { padding: 0 0.15em; text-decoration: none; }
+
+/* ----------------------------------------------------------------- code */
+
+#mdv-content :is(code, pre, samp) { font-family: var(--mono); }
+
+#mdv-content :not(pre) > code {
+  padding: 0.12em 0.36em;
+  border-radius: 4px;
+  background: var(--wash);
+  font-size: 0.88em;
+}
+
+.mdv-code { position: relative; }
+
+#mdv-content pre {
+  margin: 0;
+  padding: 0.95em 1.1em;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--wash);
+  font-size: 0.84rem;
+  line-height: 1.6;
+  tab-size: 4;
+}
+
+#mdv-content pre code { background: none; font-size: inherit; }
+
+.mdv-copy {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  padding: 4px 9px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--muted);
+  font: 500 0.76rem/1.3 var(--sans);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.mdv-code:hover .mdv-copy,
+.mdv-copy:focus-visible { opacity: 1; }
+.mdv-copy:hover { color: var(--ink); }
+
+@media (hover: none) {
+  .mdv-copy { opacity: 1; }
+}
+
+.hljs-comment, .hljs-quote { color: var(--tok-comment); font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-meta .hljs-keyword { color: var(--tok-keyword); }
+.hljs-string, .hljs-regexp, .hljs-char.escape_, .hljs-template-variable { color: var(--tok-string); }
+.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet, .hljs-link { color: var(--tok-number); }
+.hljs-title, .hljs-section, .hljs-selector-id, .hljs-selector-class { color: var(--tok-title); }
+.hljs-attr, .hljs-attribute, .hljs-variable, .hljs-property, .hljs-name { color: var(--tok-attr); }
+.hljs-type, .hljs-built_in, .hljs-class .hljs-title, .hljs-tag { color: var(--tok-type); }
+.hljs-meta, .hljs-subst, .hljs-punctuation { color: var(--muted); }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 700; }
+.hljs-addition { background: var(--tok-add); }
+.hljs-deletion { background: var(--tok-del); }
+
+/* --------------------------------------------------------------- narrow */
+
+@media (max-width: 900px) {
+  .mdv-main { margin-left: 0; padding: calc(var(--bar) + 26px) 18px 80px; }
+  html.mdv body { font-size: 16px; }
+  #mdv-content h1 { font-size: 1.8rem; }
+
+  #mdv-toc,
+  html.mdv-toc-hidden #mdv-toc { display: none; }
+
+  html.mdv-toc-open:not(.mdv-no-toc, .mdv-raw-mode) #mdv-toc {
+    display: block;
+    width: min(300px, 86vw);
+    box-shadow: 8px 0 28px rgb(10 20 35 / 0.18);
+  }
+}
+
+/* ---------------------------------------------------------------- print */
+
+@media print {
+  html.mdv { --paper: #fff; --wash: #f3f3f3; --ink: #000; --muted: #444; --rule: #bbb; --accent: #000; --marker: transparent; }
+  .mdv-bar, #mdv-toc, .mdv-copy { display: none !important; }
+  .mdv-main { margin: 0; padding: 0; }
+  #mdv-content { max-width: none; }
+  #mdv-content pre { white-space: pre-wrap; }
+  #mdv-content :is(h1, h2, h3, h4) { break-after: avoid; }
+  #mdv-content :is(pre, table, blockquote, img) { break-inside: avoid; }
+}

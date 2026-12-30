@@ -66,6 +66,7 @@ function launch() {
 // Opens a document and waits until the viewer has taken over, or 3 s if it never does.
 async function openDoc(browser, url) {
   const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 800 });
   page.mdvErrors = [];
   page.on('pageerror', (error) => page.mdvErrors.push(error));
   await page.goto(url, { waitUntil: 'load' });
@@ -73,4 +74,16 @@ async function openDoc(browser, url) {
   return page;
 }
 
-module.exports = { startServer, launch, openDoc, FIXTURES, EXTENSION_DIR };
+// The extension's service worker, for resetting stored settings between tests.
+async function serviceWorker(browser) {
+  const target = await browser.waitForTarget(
+    (candidate) => candidate.type() === 'service_worker' && candidate.url().endsWith('/src/background.js'));
+  return target.worker();
+}
+
+async function resetSettings(browser) {
+  const worker = await serviceWorker(browser);
+  await worker.evaluate(() => chrome.storage.local.clear());
+}
+
+module.exports = { startServer, launch, openDoc, serviceWorker, resetSettings, FIXTURES, EXTENSION_DIR };
