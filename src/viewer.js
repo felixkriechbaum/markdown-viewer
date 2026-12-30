@@ -297,6 +297,41 @@
     ui.rawButton.textContent = state.raw ? 'Aufbereitet' : 'Rohtext';
   }
 
+  // ------------------------------------------------------------ live reload
+
+  // A local file is re-read through the service worker while its tab is
+  // visible, and rendered again when its text has changed.
+  function watchLocalFile() {
+    if (location.protocol !== 'file:') return;
+
+    const unixLines = (text) => text.replace(/\r\n?/g, '\n');
+    let lastRead = null;
+    let failures = 0;
+    let busy = false;
+
+    const timer = setInterval(async () => {
+      if (busy || document.visibilityState !== 'visible') return;
+      busy = true;
+      const response = await chrome.runtime.sendMessage({ type: 'mdv:read' }).catch(() => null);
+      busy = false;
+
+      if (!response?.ok) {
+        // Editors replace files while saving, so a few misses are normal.
+        if (++failures >= 5) clearInterval(timer);
+        return;
+      }
+      failures = 0;
+
+      // The browser hands the page its text with normalised line endings, so
+      // the first read is compared that way; later reads are compared exactly.
+      const changed = lastRead === null
+        ? unixLines(response.text) !== unixLines(state.source)
+        : response.text !== lastRead;
+      lastRead = response.text;
+      if (changed) MDV.render(response.text);
+    }, 1500);
+  }
+
   // ------------------------------------------------------------------ start
 
   async function start() {
@@ -328,6 +363,8 @@
       requestAnimationFrame(() => { queued = false; updateActive(); });
     }, { passive: true });
     window.addEventListener('resize', updateActive, { passive: true });
+
+    watchLocalFile();
   }
 
   if (document.readyState === 'loading') {
