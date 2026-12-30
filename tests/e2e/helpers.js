@@ -35,9 +35,12 @@ function handle(req, res) {
   }
 
   const body = name ? fixture(decodeURIComponent(name)) : null;
-  if (body === null || (area !== 'gitlab' && area !== 'strict')) return send(404, {}, 'not found');
+  if (body === null || !['gitlab', 'strict', 'open'].includes(area)) return send(404, {}, 'not found');
 
   const type = name.endsWith('.png') ? 'image/png' : 'text/plain; charset=utf-8';
+  // "open" is a host that sends no protective headers at all: whatever the
+  // viewer lets through there, nothing else will stop.
+  if (area === 'open') return send(200, { 'Content-Type': type }, body);
   return send(200, {
     'Content-Type': type,
     'X-Content-Type-Options': 'nosniff',
@@ -54,13 +57,19 @@ async function startServer() {
   };
 }
 
-function launch() {
-  return puppeteer.launch({
+// MDV_SETTLE_MS: time to wait after the browser has started. Helium aborts
+// requests that are in flight during its first seconds with a fresh profile.
+const SETTLE_MS = Number(process.env.MDV_SETTLE_MS || 0);
+
+async function launch() {
+  const browser = await puppeteer.launch({
     executablePath: CHROMIUM,
     headless: true,
     enableExtensions: [EXTENSION_DIR],
     args: ['--no-first-run', '--no-default-browser-check'],
   });
+  if (SETTLE_MS) await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+  return browser;
 }
 
 // Opens a document and waits until the viewer has taken over, or 3 s if it never does.
@@ -69,7 +78,14 @@ async function openDoc(browser, url) {
   await page.setViewport({ width: 1280, height: 800 });
   page.mdvErrors = [];
   page.on('pageerror', (error) => page.mdvErrors.push(error));
-  await page.goto(url, { waitUntil: 'load' });
+  try {
+    await page.goto(url, { waitUntil: 'load' });
+  } catch (error) {
+    // Some browsers (Helium with a fresh profile) abort a navigation that is
+    // in flight while they finish starting up. One retry is enough.
+    if (!String(error.message).includes('ERR_ABORTED')) throw error;
+    await page.goto(url, { waitUntil: 'load' });
+  }
   await page.waitForSelector('html.mdv', { timeout: 3000 }).catch(() => {});
   return page;
 }

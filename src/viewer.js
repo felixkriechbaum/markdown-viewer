@@ -3,6 +3,14 @@
 (() => {
   const MDV = (globalThis.MDV = globalThis.MDV || {});
   if (MDV.started) return;
+  // The service worker injects into the document that asked for it. Check once
+  // more anyway: this script replaces the whole page, so it must never run in
+  // a document that is not raw Markdown.
+  const isMarkdown = MDV.isMarkdownDocument?.({
+    contentType: document.contentType,
+    pathname: location.pathname,
+  });
+  if (!isMarkdown) return;
   MDV.started = true;
 
   marked.use(markedFootnote({ description: 'Fußnoten' }));
@@ -71,11 +79,35 @@
 
   // ------------------------------------------------------------ rendering
 
-  // Parses and sanitises Markdown. The result is a DOM fragment, so no HTML
-  // string from the document is ever assigned to innerHTML by this script.
+  // What a document may not bring along: its own stylesheet and inline styles
+  // (they could cover the page or imitate the viewer's controls) and anything
+  // that takes input (a form on a trusted host looks like that host's login).
+  const SANITIZE = {
+    FORBID_TAGS: ['style', 'form', 'button', 'textarea', 'select'],
+    FORBID_ATTR: ['style'],
+    RETURN_DOM_FRAGMENT: true,
+  };
+
+  // Parses and sanitises Markdown into a DOM fragment for the page.
   function toFragment(markdown) {
     const parsed = marked.parse(markdown, { gfm: true });
-    return DOMPurify.sanitize(parsed, { FORBID_TAGS: ['style'], RETURN_DOM_FRAGMENT: true });
+    const sanitized = DOMPurify.sanitize(parsed, SANITIZE);
+
+    // The sanitised nodes themselves must not reach the page. An event handler
+    // attribute such as onerror registers its handler in the page's own script
+    // world; removing the attribute from here, an isolated world, leaves that
+    // handler in place. A deep copy carries attributes only, never handlers.
+    const fragment = document.importNode(sanitized, true);
+
+    // Task lists need checkboxes; no other input has a place in a document.
+    for (const input of fragment.querySelectorAll('input:not([type="checkbox"])')) input.remove();
+
+    // Names starting with "mdv-" belong to the viewer's own elements.
+    for (const node of fragment.querySelectorAll('[id^="mdv-"], [class*="mdv-"]')) {
+      if (node.id.startsWith('mdv-')) node.removeAttribute('id');
+      node.classList.remove(...[...node.classList].filter((name) => name.startsWith('mdv-')));
+    }
+    return fragment;
   }
 
   function metaTable(meta) {
@@ -87,7 +119,8 @@
   const isMermaid = (code) => code.classList.contains('language-mermaid');
 
   function addAnchors(root) {
-    const slug = MDV.createSlugger();
+    const taken = [...root.querySelectorAll('[id]')].map((node) => node.id);
+    const slug = MDV.createSlugger(taken);
     for (const heading of root.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
       if (heading.closest('.footnotes')) continue;
       if (!heading.id) heading.id = slug(heading.textContent);
@@ -97,8 +130,8 @@
   function highlightCode(root) {
     for (const code of root.querySelectorAll('pre > code[class*="language-"]')) {
       if (isMermaid(code)) continue;
-      const language = [...code.classList].find((name) => name.startsWith('language-')).slice(9);
-      if (hljs.getLanguage(language)) hljs.highlightElement(code);
+      const name = [...code.classList].find((candidate) => candidate.startsWith('language-'));
+      if (name && hljs.getLanguage(name.slice(9))) hljs.highlightElement(code);
     }
   }
 
@@ -239,9 +272,23 @@
     }
   }
 
+  // Renders the text. Should anything in between fail, the page falls back to
+  // the raw text instead of standing empty.
   MDV.render = (text) => {
-    const scrollY = window.scrollY;
     state.source = text;
+    ui.raw.textContent = text;
+    try {
+      renderContent(text);
+    } catch (error) {
+      console.error('Markdown Viewer: Aufbereitung fehlgeschlagen', error);
+      ui.content.replaceChildren();
+      buildToc();
+      if (!state.raw) toggleRaw();
+    }
+  };
+
+  function renderContent(text) {
+    const scrollY = window.scrollY;
 
     const { meta, body } = MDV.splitFrontmatter(text);
     const fragment = toFragment(body);
@@ -251,14 +298,13 @@
     if (meta) fragment.prepend(metaTable(meta));
 
     ui.content.replaceChildren(fragment);
-    ui.raw.textContent = text;
     buildToc();
     document.title = ui.content.querySelector('h1')?.textContent.trim() || fileName();
 
     window.scrollTo({ top: scrollY, behavior: 'instant' });
     updateActive();
     drawDiagrams();
-  };
+  }
 
   // --------------------------------------------------------------- controls
 
@@ -312,7 +358,9 @@
     const timer = setInterval(async () => {
       if (busy || document.visibilityState !== 'visible') return;
       busy = true;
-      const response = await chrome.runtime.sendMessage({ type: 'mdv:read' }).catch(() => null);
+      const response = await chrome.runtime
+        .sendMessage({ type: 'mdv:read', charset: document.characterSet })
+        .catch(() => null);
       busy = false;
 
       if (!response?.ok) {
@@ -334,6 +382,16 @@
 
   // ------------------------------------------------------------------ start
 
+  // The browser looked for the address's #fragment before the headings
+  // existed. Navigating to the same address again makes it scroll there and
+  // mark the heading as the target; it does not reload the page.
+  function jumpToFragment() {
+    if (location.hash.length < 2) return;
+    html.style.scrollBehavior = 'auto';
+    location.replace(location.href);
+    requestAnimationFrame(() => { html.style.scrollBehavior = ''; });
+  }
+
   async function start() {
     if (!document.body) html.append(document.createElement('body'));
     const source = (document.body.querySelector('pre') ?? document.body).textContent;
@@ -348,6 +406,7 @@
     document.body.replaceChildren(ui.root);
     MDV.render(source);
     html.style.visibility = '';
+    jumpToFragment();
 
     systemDark.addEventListener('change', applyTheme);
     chrome.storage.onChanged.addListener((changes) => {

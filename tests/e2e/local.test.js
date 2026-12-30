@@ -84,3 +84,13 @@ test('gelöschte Datei lässt den Inhalt stehen', async () => {
   assert.equal(await text('#mdv-content h1'), 'Titel');
   assert.deepEqual(page.mdvErrors, []);
 });
+
+test('Datei in Latin-1 bleibt beim Nachlesen lesbar', async () => {
+  const latin = path.join(dir, 'latin.md');
+  fs.writeFileSync(latin, Buffer.from('# Überblick über Größen\n\nText mit ä, ö und ü.\n', 'latin1'));
+  page = await openDoc(browser, pathToFileURL(latin).href);
+  assert.equal(await text('#mdv-content h1'), 'Überblick über Größen');
+  await sleep(4000);
+  assert.equal(await text('#mdv-content h1'), 'Überblick über Größen');
+  assert.equal(await page.title(), 'Überblick über Größen');
+});

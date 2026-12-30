@@ -11,7 +11,10 @@ const VIEWER_FILES = [
   'src/viewer.js',
 ];
 
-const targetOf = (sender) => ({ tabId: sender.tab.id, frameIds: [sender.frameId] });
+// Targets the very document that asked, not whatever the tab shows by the time
+// the injection runs: if the tab has moved on, the injection fails instead of
+// landing in another page.
+const targetOf = (sender) => ({ tabId: sender.tab.id, documentIds: [sender.documentId] });
 
 const handlers = {
   async 'mdv:inject'(sender) {
@@ -30,18 +33,27 @@ const handlers = {
 
   // Re-reads a local file for live reload. The address always comes from the
   // sender, never from the message, so a page cannot ask for other files.
-  async 'mdv:read'(sender) {
+  // The text is decoded with the charset the browser chose for the page, so a
+  // file that is not UTF-8 reads the same as it did when it was opened.
+  async 'mdv:read'(sender, message) {
     const url = (sender.url || '').split('#')[0];
     if (!url.startsWith('file://')) throw new Error('not a local file');
     const response = await fetch(url, { cache: 'no-store' });
-    return { text: await response.text() };
+    const bytes = await response.arrayBuffer();
+    let decoder;
+    try {
+      decoder = new TextDecoder(String(message.charset || 'utf-8'));
+    } catch {
+      decoder = new TextDecoder('utf-8');
+    }
+    return { text: decoder.decode(bytes) };
   },
 };
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = handlers[message?.type];
   if (!handler || !sender.tab) return false;
-  handler(sender).then(
+  handler(sender, message).then(
     (result) => sendResponse({ ok: true, ...result }),
     () => sendResponse({ ok: false }),
   );

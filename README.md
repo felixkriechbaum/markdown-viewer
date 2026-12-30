@@ -60,12 +60,16 @@ jeder Adresse liegen kann. Auf einer Seite liest sie zunächst nur den Inhaltsty
 und den Pfad. Erst wenn beides zu Markdown passt, lädt sie ihre Bibliotheken in
 den Tab und liest den Text der Seite.
 
-Sie sendet nichts und lädt nichts aus dem Netz nach. Alle Bibliotheken liegen im
-Ordner `vendor/`. Gespeichert werden nur zwei Einstellungen im Browser: das
-gewählte Thema und ob das Inhaltsverzeichnis eingeklappt ist.
+Die Erweiterung selbst sendet nichts und lädt keinen Code aus dem Netz nach.
+Alle Bibliotheken liegen im Ordner `vendor/`. Bilder oder Videos, die eine
+Markdown-Datei von anderen Adressen einbindet, lädt der Browser wie auf jeder
+Webseite. Gespeichert werden nur zwei Einstellungen im Browser: das gewählte
+Thema und ob das Inhaltsverzeichnis eingeklappt ist.
 
 HTML, das in einer Markdown-Datei steht, wird vor der Anzeige mit DOMPurify
-bereinigt. Skripte aus der Datei laufen nicht.
+bereinigt. Skripte und Ereignis-Attribute aus der Datei laufen nicht.
+Formulare, Eingabefelder und Inline-Styles werden entfernt, damit eine Datei
+weder eine Anmeldeseite vortäuschen noch die Seite überdecken kann.
 
 ## Grenzen
 
@@ -87,7 +91,12 @@ npm run icons      # erzeugt die PNG-Symbole aus icons/icon.svg
 
 Die Tests im Browser erwarten Chromium unter `/usr/bin/chromium`. Ein anderer
 Pfad lässt sich mit `MDV_CHROMIUM` angeben, ein anderer Ordner der Erweiterung
-mit `MDV_EXT_DIR`.
+mit `MDV_EXT_DIR`. Helium bricht in den ersten Sekunden nach dem Start laufende
+Anfragen ab; dafür gibt es eine Anlaufpause:
+
+```sh
+MDV_CHROMIUM=/pfad/zu/helium MDV_SETTLE_MS=4000 npm run test:e2e
+```
 
 | Datei | Aufgabe |
 |---|---|
