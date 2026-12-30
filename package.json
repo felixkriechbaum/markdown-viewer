@@ -3,11 +3,17 @@
   "version": "1.0.0",
   "private": true,
   "description": "Browser extension that renders raw Markdown documents in place",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/felixkriechbaum/markdown-viewer.git"
+  },
   "scripts": {
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "node --test tests/unit/",
     "test:e2e": "node --test --test-concurrency=1 tests/e2e/",
-    "vendor": "node scripts/vendor.mjs"
+    "vendor": "node scripts/vendor.mjs",
+    "icons": "node scripts/icons.mjs"
   },
   "devDependencies": {
     "@highlightjs/cdn-assets": "11.13.0",

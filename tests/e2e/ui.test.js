@@ -42,6 +42,63 @@ test('Inhaltsverzeichnis springt zum richtigen Abschnitt', async () => {
   }, { timeout: 3000 });
 });
 
+// The highlighter stroke has to cover the whole line of text, in both themes,
+// with ink that stays readable on it.
+for (const scheme of ['light', 'dark']) {
+  test(`Markierung deckt die ganze Zeile (${scheme})`, async () => {
+    await open();
+    await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }]);
+    await page.waitForFunction((expected) => document.documentElement.dataset.mdvTheme === expected, {}, scheme);
+    await page.click('#mdv-toc a[href="#setup"]');
+    await page.waitForSelector('#mdv-toc a[href="#setup"].mdv-active');
+    await new Promise((resolve) => setTimeout(resolve, 700)); // stroke animation
+
+    const strokes = await page.evaluate(() => {
+      const textBox = (element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect();
+      };
+      const covers = (stroke, text) =>
+        stroke.top <= text.top + 0.5 && stroke.bottom >= text.bottom - 0.5 &&
+        stroke.left < text.left && stroke.right > text.right;
+
+      // In the table of contents the stroke is the background of the entry's text.
+      const entry = document.querySelector('#mdv-toc a.mdv-active span');
+      const toc = {
+        marker: getComputedStyle(entry).backgroundColor,
+        ink: getComputedStyle(entry).color,
+        coversText: covers(entry.getBoundingClientRect(), textBox(entry)),
+      };
+
+      // On the heading it is a layer behind the text that reaches past its box.
+      const heading = document.getElementById('setup');
+      const layer = getComputedStyle(heading, '::before');
+      const box = heading.getBoundingClientRect();
+      const stroke = {
+        top: box.top + parseFloat(layer.top),
+        bottom: box.bottom - parseFloat(layer.bottom),
+        left: box.left + parseFloat(layer.left),
+        right: box.right - parseFloat(layer.right),
+      };
+      return {
+        toc,
+        heading: {
+          marker: layer.backgroundColor,
+          ink: getComputedStyle(heading).color,
+          coversText: layer.content !== 'none' && covers(stroke, textBox(heading)),
+        },
+      };
+    });
+
+    for (const stroke of [strokes.heading, strokes.toc]) {
+      assert.match(stroke.marker, /^rgb\(255, 2\d\d, \d+\)$/, 'stroke is highlighter yellow');
+      assert.equal(stroke.ink, 'rgb(22, 32, 46)', 'text on the stroke is dark ink');
+      assert.equal(stroke.coversText, true, 'stroke covers the whole line of text');
+    }
+  });
+}
+
 test('Inhaltsverzeichnis markiert am Seitenende den letzten Abschnitt', async () => {
   await open();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));

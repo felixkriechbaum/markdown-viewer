@@ -27,3 +27,14 @@ test('marked with footnotes renders tables, task lists and footnotes', () => {
   assert.match(html, /type="checkbox"/);
   assert.match(html, /footnote/);
 });
+
+// The licenses of the bundled libraries require their texts to travel with them.
+const LICENSES = ['marked', 'marked-footnote', 'dompurify', 'highlight.js', 'mermaid'];
+
+for (const name of LICENSES) {
+  test(`license of ${name} is bundled`, () => {
+    const license = fs.readFileSync(vendor(`licenses/${name}.txt`), 'utf8');
+    assert.match(license, /copyright|license/i);
+    assert.ok(license.length > 200, 'license text is too short');
+  });
+}
