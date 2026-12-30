@@ -1,0 +1,5 @@
+marked.umd.js  marked@18.4.5
+marked-footnote.umd.js  marked-footnote@1.4.0
+purify.min.js  dompurify@3.5.2
+highlight.min.js  @highlightjs/cdn-assets@11.13.0
+mermaid.min.js  mermaid@13.0.0
