@@ -3,15 +3,30 @@
   "name": "Markdown Viewer",
   "version": "1.0.0",
   "description": "Zeigt Markdown-Dateien aufbereitet an, lokal und im Netz (auch GitLab-Raw).",
-  "permissions": ["scripting", "storage"],
-  "host_permissions": ["<all_urls>"],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": [
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
   "background": {
     "service_worker": "src/background.js"
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["src/lib/detect-core.js", "src/detect.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "src/lib/detect-core.js",
+        "src/detect.js"
+      ],
       "run_at": "document_start",
       "all_frames": false
     }
