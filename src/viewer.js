@@ -18,7 +18,12 @@
     raw: false,
     headings: [], // [{ heading, link }] in document order
     active: null,
+    diagramRun: 0,
+    diagramId: 0,
   };
+
+  const diagramSources = new WeakMap(); // drawn .mdv-mermaid element -> its Mermaid source
+  let mermaidLoading = null;
 
   const el = (tag, props = {}, children = []) => {
     const node = Object.assign(document.createElement(tag), props);
@@ -164,6 +169,76 @@
     state.active = current;
   }
 
+  // -------------------------------------------------------------- diagrams
+
+  // Mermaid is large, so the service worker only injects it into documents
+  // that actually contain a diagram.
+  function loadMermaid() {
+    mermaidLoading ??= chrome.runtime.sendMessage({ type: 'mdv:mermaid' }).then((response) => {
+      if (!response?.ok || typeof mermaid === 'undefined') throw new Error('Mermaid ließ sich nicht laden.');
+    });
+    return mermaidLoading;
+  }
+
+  function showDiagramError(pre, error) {
+    const message = String(error?.message || error).split('\n')[0];
+    const note = el('p', {
+      className: 'mdv-mermaid-error',
+      textContent: `Diagramm konnte nicht gezeichnet werden: ${message}`,
+    });
+    if (pre.previousElementSibling?.classList.contains('mdv-mermaid-error')) {
+      pre.previousElementSibling.replaceWith(note);
+    } else {
+      pre.before(note);
+    }
+  }
+
+  // Draws every Mermaid block that is still source code and redraws the ones
+  // already drawn, so a theme change repaints them. A failing diagram keeps its
+  // source visible and never stops the others.
+  async function drawDiagrams() {
+    const run = ++state.diagramRun;
+    const pending = [...ui.content.querySelectorAll('pre > code.language-mermaid')]
+      .map((code) => ({ node: code.parentElement, source: code.textContent }));
+    const drawn = [...ui.content.querySelectorAll('.mdv-mermaid')]
+      .map((node) => ({ node, source: diagramSources.get(node) }));
+    const targets = [...pending, ...drawn];
+    if (!targets.length) return;
+
+    try {
+      await loadMermaid();
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        theme: currentTheme() === 'dark' ? 'dark' : 'default',
+      });
+    } catch (error) {
+      for (const { node } of pending) showDiagramError(node, error);
+      return;
+    }
+
+    for (const { node, source } of targets) {
+      if (run !== state.diagramRun || !node.isConnected) return;
+      const id = `mdv-diagram-${++state.diagramId}`;
+      try {
+        const { svg } = await mermaid.render(id, source);
+        if (run !== state.diagramRun || !node.isConnected) return;
+        const figure = el('div', { className: 'mdv-mermaid' });
+        figure.innerHTML = svg; // Mermaid's own output, sanitised by its strict security level
+        diagramSources.set(figure, source);
+        if (node.previousElementSibling?.classList.contains('mdv-mermaid-error')) {
+          node.previousElementSibling.remove();
+        }
+        node.replaceWith(figure);
+      } catch (error) {
+        if (node.localName === 'pre') showDiagramError(node, error);
+      } finally {
+        // Mermaid leaves its scratch elements in <body> when rendering fails.
+        for (const stray of document.querySelectorAll(`body > [id$="${id}"]`)) stray.remove();
+      }
+    }
+  }
+
   MDV.render = (text) => {
     const scrollY = window.scrollY;
     state.source = text;
@@ -182,6 +257,7 @@
 
     window.scrollTo({ top: scrollY, behavior: 'instant' });
     updateActive();
+    drawDiagrams();
   };
 
   // --------------------------------------------------------------- controls
@@ -190,8 +266,10 @@
 
   function applyTheme() {
     const theme = currentTheme();
+    const changed = html.dataset.mdvTheme !== theme;
     html.dataset.mdvTheme = theme;
     ui.themeButton.textContent = theme === 'dark' ? 'Hell' : 'Dunkel';
+    if (changed && ui.content.querySelector('.mdv-mermaid')) drawDiagrams();
   }
 
   function toggleTheme() {

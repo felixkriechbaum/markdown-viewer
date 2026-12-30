@@ -407,6 +407,23 @@ html.mdv-raw-mode .mdv-main { margin-left: 0; }
   .mdv-copy { opacity: 1; }
 }
 
+/* ------------------------------------------------------------- diagrams */
+
+.mdv-mermaid {
+  overflow-x: auto;
+  text-align: center;
+}
+
+.mdv-mermaid svg { max-width: 100%; height: auto; }
+
+#mdv-content .mdv-mermaid-error {
+  margin: 0 0 0.5em;
+  padding-left: 0.8em;
+  border-left: 3px solid var(--tok-number);
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
 .hljs-comment, .hljs-quote { color: var(--tok-comment); font-style: italic; }
 .hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-meta .hljs-keyword { color: var(--tok-keyword); }
 .hljs-string, .hljs-regexp, .hljs-char.escape_, .hljs-template-variable { color: var(--tok-string); }
